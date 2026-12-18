@@ -997,4 +997,4 @@ window.visualViewport?.addEventListener('resize', positionOverlays);
 window.visualViewport?.addEventListener('scroll', positionOverlays);
 coarse.addEventListener('change', layoutEditor);
 layoutEditor();
-load('assets/dusk.svg');
+load('assets/default-photo.JPG');
