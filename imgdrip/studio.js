@@ -20,6 +20,7 @@ const controlPanel = document.querySelector('.controls');
 const coverage = document.querySelector('.coverage');
 const picker = el('picker');
 const body = document.body;
+let startup = el('startup');
 const coarse = matchMedia('(any-pointer: coarse)');
 const touchDevice = () => coarse.matches || navigator.maxTouchPoints > 0;
 const hoverPointer = matchMedia('(any-hover: hover)');
@@ -138,10 +139,27 @@ function gradientSettings(w, h) {
   };
 }
 
+function finishStartup() {
+  if (!startup) return;
+  const splash = startup;
+  startup = null;
+  rail.inert = shortcuts.inert = false;
+  // Don't fade a blank screen if the first frame beat the logo's CSS delay.
+  if (getComputedStyle(splash.querySelector('.startup-mark')).visibility === 'hidden' ||
+      matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    splash.remove();
+    return;
+  }
+  splash.setAttribute('aria-hidden', 'true');
+  splash.classList.add('leaving');
+  splash.addEventListener('transitionend', () => splash.remove(), {once: true});
+}
+
 function paint(target, pixels) {
   if (target.width !== pixels.width) target.width = pixels.width;
   if (target.height !== pixels.height) target.height = pixels.height;
   target.getContext('2d').putImageData(pixels, 0, 0);
+  if (target === canvas) finishStartup();
 }
 
 function extract(img){
@@ -671,7 +689,7 @@ async function load(input) {
   const ticket = ++version;
   const file = input instanceof Blob;
   const url = file ? URL.createObjectURL(input) : input;
-  setStatus(points.length ? 'Loading new picture…' : 'Loading picture…');
+  if (!startup) setStatus(points.length ? 'Loading new picture…' : 'Loading picture…');
   try {
     const img = new Image();
     img.src = url;
@@ -686,7 +704,9 @@ async function load(input) {
     resetPalette();
     fitCanvas();
   } catch (error) {
-    if (ticket === version) setStatus(error.message.includes('transparent') ? error.message : 'Could not open this picture. Try another image.', 4000);
+    if (ticket !== version) return;
+    finishStartup();
+    setStatus(error.message.includes('transparent') ? error.message : 'Could not open this picture. Try another image.', 4000);
   } finally {
     if (file) URL.revokeObjectURL(url);
   }

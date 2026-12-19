@@ -52,6 +52,37 @@ button:focus-visible, input:focus-visible, [tabindex]:focus-visible { outline: 2
 .icon { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
 .logo, .topbar, .dock, .settings, .shortcuts { position: fixed; z-index: 1; }
 .logo { left: 40px; top: 50px; }
+#startup {
+  position: fixed; inset: 0; z-index: 5;
+  display: grid; place-items: center;
+  background: var(--blrrr-color-surface-page);
+  transition: opacity 250ms;
+}
+.startup-mark {
+  width: clamp(116px, 20vw, 146px); aspect-ratio: 290 / 84;
+  -webkit-mask: url("assets/logo.png") center / contain no-repeat;
+  mask: url("assets/logo.png") center / contain no-repeat;
+  background: linear-gradient(110deg, var(--ink) 28%, #9264db 39%, var(--blrrr-color-accent-micro) 47%,
+    #ffb875 51%, #ec6c91 55%, #9264db 61%, var(--ink) 72%) 42% 50% / 300% 100%;
+  animation: startup-show 0s 200ms both, startup-wave 1200ms ease-in-out 200ms infinite;
+  transition: filter 250ms;
+}
+#startup span {
+  position: absolute; top: calc(50% + 45px);
+  font-size: var(--blrrr-type-size-12);
+  animation: startup-show 0s 5s both;
+}
+@keyframes startup-show { from { visibility: hidden; } to { visibility: visible; } }
+@keyframes startup-wave {
+  0% { background-position: 100% 50%; }
+  75%, 100% { background-position: 0% 50%; }
+}
+#startup.leaving { opacity: 0; pointer-events: none; }
+#startup.leaving > * { animation-play-state: paused; }
+#startup.leaving .startup-mark { filter: blur(7px); }
+@media (prefers-reduced-motion: reduce) {
+  .startup-mark { animation: startup-show 0s 200ms both; }
+}
 .topbar, .dock { left: 0; right: 0; width: max-content; margin: auto; display: flex; }
 .topbar { top: var(--top); align-items: center; gap: var(--blrrr-mobile-action-gap); z-index: 3; }
 .action-stack, .palette-tray {

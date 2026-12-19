@@ -4,9 +4,15 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>imgdrip — Gradient studio</title>
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="style.css?v=wave1">
+  <link rel="preload" as="image" href="assets/logo.png">
+  <link rel="preload" as="image" href="assets/default-photo.JPG">
 </head>
 <body>
+  <div id="startup" role="status" aria-label="Loading imgdrip">
+    <div class="startup-mark" aria-hidden="true"></div>
+    <span>Preparing gradient…</span>
+  </div>
   <svg width="0" height="0" class="sprite" aria-hidden="true"><symbol id="icon-plus" viewBox="0 0 24 24">
   <path d="M5 12h14" />
   <path d="M12 5v14" />
@@ -50,10 +56,10 @@
   <path d="M3 3v5h5" />
 </symbol></svg>
   <img class="logo" src="assets/logo.png" width="97" height="28" alt="imgdrip" draggable="false">
-  <div class="editor-rail">
+  <div class="editor-rail" inert>
     <header class="topbar strip">
       <div class="action-stack">
-        <button id="upload" class="pill" aria-label="Add picture"><svg class="icon" aria-hidden="true"><use href="#icon-plus"></use></svg><span>Add picture</span></button>
+        <button id="upload" class="pill" aria-label="Add img"><svg class="icon" aria-hidden="true"><use href="#icon-plus"></use></svg><span>Add img</span></button>
       </div>
       <input id="file" type="file" accept="image/*" hidden>
       <div class="action-stack">
@@ -147,7 +153,7 @@
     </div>
   </div>
   <button class="pill" id="cancel" hidden>Cancel</button>
-  <div class="action-stack shortcuts">
+  <div class="action-stack shortcuts" inert>
     <button class="round muted" id="keys" aria-label="Keyboard shortcuts" aria-controls="help" aria-expanded="false"><svg class="icon" aria-hidden="true"><use href="#icon-keyboard"></use></svg></button>
     <div id="help" class="popup popup-up" inert>
       <div><svg class="icon" aria-hidden="true"><use href="#icon-image"></use></svg>Show picture <span>Hold <kbd>P</kbd></span></div>
@@ -157,7 +163,7 @@
   </div>
   <div id="status" role="status"></div>
   <script src="gradient.js"></script>
-  <script src="studio.js?v=2814edf21e"></script>
+  <script src="studio.js?v=wave1"></script>
   <script src="create-menu.bundle.js"></script>
 </body>
 </html>
