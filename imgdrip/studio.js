@@ -8,7 +8,7 @@ const frame = el('frame');
 const source = el('source');
 let originalPalette, points = [], reserve = [], selected = 0;
 const parameterIds = ['soft', 'warp', 'grain', 'saturation'];
-let version = 0, pending = false, scrubbing = false;
+let version = 0;
 let markersVisible = true, pictureKey = false, pictureHover = false, picking = false;
 let hue = 360, saturation = 0, brightness = 0;
 const dimensions = () => el('canvas-size').value.split(',').map(Number);
@@ -21,9 +21,10 @@ const coverage = document.querySelector('.coverage');
 const picker = el('picker');
 const body = document.body;
 const coarse = matchMedia('(any-pointer: coarse)');
+const touchDevice = () => coarse.matches || navigator.maxTouchPoints > 0;
 let layout, compact, unified;
 let tool = 'soft';
-let pictureHeld = false, pickPhoto = false;
+let picturePinned = false;
 let editorWidth, editorHeight;
 
 function revealInStrip(item) {
@@ -89,9 +90,10 @@ function layoutEditor() {
   body.classList.toggle('low-height', editorHeight < 480);
   const portrait = editorWidth <= editorHeight;
   compact = portrait || editorWidth < 1024 || editorHeight < 600;
-  unified = compact || coarse.matches || navigator.maxTouchPoints > 0;
+  unified = compact || touchDevice();
   const next = portrait ? 'portrait' : compact ? 'landscape' : 'desktop';
   if (layout !== next) {
+    frame.classList.remove('resizing');
     if (layout) body.classList.remove(layout);
     layout = next;
     body.classList.add(layout);
@@ -110,58 +112,33 @@ function layoutEditor() {
   if (unified && !picker.inert) tool = 'coverage';
   selectTool(tool);
   revealInStrip(document.querySelector('.selector[aria-expanded=true]'));
-  frame.classList.remove('resizing');
   updateMode();
   update();
-  if (!points.length) positionFeedback(workspace.getBoundingClientRect(), 0);
+  fitCanvas();
   positionOverlays();
 }
 
-function render(target,w,h){
-  target.width=w; target.height=h;
-  const ctx=target.getContext('2d'), pixels=ctx.createImageData(w,h);
-  const scale=Math.max(w,h), angle=Number(el('angle').value)*Math.PI/180;
-  const cosine=Math.cos(angle), sine=Math.sin(angle);
-  const radius=.075+.18*Number(el('soft').value)/100;
-  const denominator=2*radius*radius, saturation=Number(el('saturation').value)/100;
-  // Anchor the bends to the imported layout. Moving a handle samples the
-  // same coordinate field as the canvas, so its colour follows the bend.
-  const warp=Number(el('warp').value)/100, grain=Number(el('grain').value)*.36;
+function gradientSettings(w, h) {
+  // Anchor the distortion to the imported layout even as markers move.
   const [first, second = first] = originalPalette.active;
-  const phaseX = first.x * 5, phaseY = second.y * 5;
-  function bendX(x,y){
-    return x+warp*.19*Math.sin(7*y+phaseX);
-  }
-  function bendY(bentX,y){
-    return y+warp*.15*Math.sin(8*bentX+phaseY);
-  }
-  const fields=points.map(p=>{
-    const color=rgb(p.color);
-    const y=(p.y-.5)*h/scale, x=bendX((p.x-.5)*w/scale,y);
-    return {color,x,y:bendY(x,y),weight:p.weight};
-  });
-  for(let j=0,k=0;j<h;j++){
-    const y=(j+.5-h/2)/scale;
-    for(let i=0;i<w;i++,k+=4){
-      const x=(i+.5-w/2)/scale;
-      const localY=y*cosine-x*sine;
-      const bx=bendX(x*cosine+y*sine,localY), by=bendY(bx,localY);
-      let sum=0,r=0,g=0,blue=0;
-      for(const f of fields){
-        const distance=(bx-f.x)**2+(by-f.y)**2;
-        const influence=f.weight*Math.exp(-distance/denominator);
-        sum+=influence;r+=influence*f.color[0];g+=influence*f.color[1];blue+=influence*f.color[2];
-      }
-      r/=sum;g/=sum;blue/=sum;
-      const gray=.2126*r+.7152*g+.0722*blue;
-      const hash=Math.imul(i+1,1597334677)^Math.imul(j+1,3812015801);
-      const noise=grain*((Math.imul(hash^(hash>>>16),2246822519)>>>0)/4294967296-.5);
-      pixels.data[k]=gray+noise+saturation*(r-gray);pixels.data[k+1]=gray+noise+saturation*(g-gray);
-      pixels.data[k+2]=gray+noise+saturation*(blue-gray);pixels.data[k+3]=255;
-    }
-  }
-  ctx.putImageData(pixels,0,0);
+  return {
+    w, h,
+    points: points.map(p => ({...p, color: rgb(p.color)})),
+    angle: Number(el('angle').value) * Math.PI / 180,
+    soft: Number(el('soft').value),
+    saturation: Number(el('saturation').value) / 100,
+    warp: Number(el('warp').value) / 100,
+    grain: Number(el('grain').value) * .36,
+    phaseX: first.x * 5, phaseY: second.y * 5,
+  };
 }
+
+function paint(target, pixels) {
+  if (target.width !== pixels.width) target.width = pixels.width;
+  if (target.height !== pixels.height) target.height = pixels.height;
+  target.getContext('2d').putImageData(pixels, 0, 0);
+}
+
 function extract(img){
   const sample=document.createElement('canvas'), ratio=Math.min(1,256/Math.max(img.width,img.height));
   sample.width=Math.max(1,Math.round(img.width*ratio));sample.height=Math.max(1,Math.round(img.height*ratio));
@@ -242,20 +219,62 @@ function drawSource(img){
   target.getContext('2d').drawImage(img,0,0,target.width,target.height);
 }
 
-function preview() {
-  if (pending || !points.length) return;
-  pending = true;
+let previewScale = 1;
+function fitCanvas() {
+  const [w, h] = dimensions();
+  const area = workspace.getBoundingClientRect();
+  previewScale = Math.min(area.width / w, area.height / h);
+  frame.style.width = w * previewScale + 'px';
+  frame.style.height = h * previewScale + 'px';
+  positionFeedback(area, points.length ? h * previewScale : 0);
+}
+
+// Keep at most one render in flight. While it runs, collect only the latest
+// input, so quick gestures never have to wait for a queue of outdated frames.
+let worker, rendering = false, pending = false, scheduled = false;
+let refineTimer;
+function schedulePreview() {
+  if (!points.length || scheduled || rendering || !pending) return;
+  scheduled = true;
   requestAnimationFrame(() => {
-    pending = false;
+    scheduled = pending = false;
     const [w, h] = dimensions();
-    const area = workspace.getBoundingClientRect();
-    const scale = Math.min(area.width / w, area.height / h);
-    frame.style.width = w * scale + 'px';
-    frame.style.height = h * scale + 'px';
-    positionFeedback(area, h * scale);
-    const sampling = Math.min(scale * devicePixelRatio, (scrubbing ? 340 : 800) / Math.max(w, h));
-    render(canvas, Math.max(1, Math.round(w * sampling)), Math.max(1, Math.round(h * sampling)));
+    const limit = refineTimer ? (unified ? 240 : 340) : 800;
+    const scale = Math.min(previewScale * devicePixelRatio, limit / Math.max(w, h));
+    const settings = gradientSettings(Math.max(1, Math.round(w * scale)), Math.max(1, Math.round(h * scale)));
+    if (!worker) {
+      paint(canvas, renderGradient(settings));
+      return;
+    }
+    const palette = originalPalette;
+    const aspect = el('canvas-size').value;
+    rendering = true;
+    worker.onmessage = ({data}) => {
+      rendering = false;
+      if (palette === originalPalette && aspect === el('canvas-size').value) paint(canvas, data);
+      schedulePreview();
+    };
+    worker.postMessage(settings);
   });
+}
+
+function preview(interactive = false) {
+  clearTimeout(refineTimer);
+  refineTimer = interactive ? setTimeout(() => preview(), 110) : null;
+  pending = true;
+  schedulePreview();
+}
+
+try {
+  worker = new Worker('gradient.js');
+  worker.onerror = () => {
+    worker.terminate();
+    worker = null;
+    rendering = false;
+    preview();
+  };
+} catch {
+  // Local files and some browser policies disallow workers. Use the same renderer inline.
 }
 
 function positionFeedback(area, height) {
@@ -284,14 +303,13 @@ function positionFeedback(area, height) {
 }
 
 function updateMode() {
-  const showPicture = pictureHover || pictureHeld || pictureKey || (picking && pickPhoto);
+  const showPicture = pictureHover || picturePinned || pictureKey;
   frame.classList.toggle('show-picture', showPicture);
   source.setAttribute('aria-hidden', !showPicture);
   canvas.setAttribute('aria-hidden', showPicture);
   el('pins').hidden = showPicture || picking || !markersVisible;
   frame.classList.toggle('picking', picking);
-  el('peek').classList.toggle('previewing', showPicture);
-  if (!picking) pickPhoto = false;
+  el('peek').setAttribute('aria-pressed', showPicture);
   el('cancel').hidden = !picking;
   controlPanel.inert = !points.length || (picking && unified);
   if (picking) {
@@ -317,6 +335,22 @@ function totalWeight() {
   return points.reduce((sum, point) => sum + point.weight, 0);
 }
 
+function positionMarker(point, index) {
+  const pin = el('pins').children[index];
+  const pos = rotatePoint(point, 1);
+  pin.style.left = pos.x * 100 + '%';
+  pin.style.top = pos.y * 100 + '%';
+}
+
+function updateRotation() {
+  const angle = el('angle').value;
+  el('dial').style.setProperty('--angle', angle + 'deg');
+  el('dial').setAttribute('aria-valuenow', angle);
+  el('dial').setAttribute('aria-valuetext', angle + ' degrees');
+  el('angleval').value = angle;
+  points.forEach(positionMarker);
+}
+
 function update(redraw = true) {
   if (!points.length) return;
   const point = points[selected];
@@ -328,16 +362,9 @@ function update(redraw = true) {
   for (const id of parameterIds) {
     el(id + '-value').textContent = el(id).value + '%';
   }
-  const angle = el('angle').value;
-  el('dial').style.setProperty('--angle', angle + 'deg');
-  el('dial').setAttribute('aria-valuenow', angle);
-  el('dial').setAttribute('aria-valuetext', angle + ' degrees');
-  el('angleval').value = angle;
+  updateRotation();
   points.forEach((p, index) => {
     const pin = el('pins').children[index];
-    const pos = rotatePoint(p, 1);
-    pin.style.left = pos.x * 100 + '%';
-    pin.style.top = pos.y * 100 + '%';
     for (const button of [pin, el('colors').children[index]]) {
       button.style.backgroundColor = p.color;
       button.setAttribute('aria-label', 'Color ' + (index + 1) + ' ' + p.color);
@@ -364,7 +391,7 @@ const saveSound = [
   {wave: 'sine', hz: 880, cutoff: 2800, peak: 0.046, attack: 0.006, duration: 0.460, delay: 0.095},
   {wave: 'sine', hz: 1760, peak: 0.009, attack: 0.008, duration: 0.300, delay: 0.100},
 ];
-const soundVolume = 0.4;
+const soundVolume = 0.6;
 let editorAudio;
 function scheduleNote(context, note, start) {
   const tone = context.createOscillator();
@@ -581,7 +608,8 @@ function marker(point, index) {
     const pos = rotatePoint({x: (event.clientX - rect.left) / rect.width, y: (event.clientY - rect.top) / rect.height}, -1);
     point.x = clamp(pos.x);
     point.y = clamp(pos.y);
-    update();
+    positionMarker(point, index);
+    preview(true);
   };
   button.onkeydown = event => {
     const move = {ArrowLeft: ['x', -.02], ArrowRight: ['x', .02], ArrowUp: ['y', -.02], ArrowDown: ['y', .02]}[event.key];
@@ -623,6 +651,7 @@ function resetPalette() {
   selectTool('soft');
   dock.scrollLeft = 0;
   document.querySelector('.tool-strip').scrollLeft = 0;
+  picturePinned = false;
   picking = false;
   endDrag();
   showPicker(false);
@@ -648,6 +677,7 @@ async function load(input) {
     frame.hidden = false;
     el('save').disabled = saving;
     resetPalette();
+    fitCanvas();
   } catch (error) {
     if (ticket === version) setStatus(error.message.includes('transparent') ? error.message : 'Could not open this picture. Try another image.', 4000);
   } finally {
@@ -665,21 +695,15 @@ peek.onpointerenter = event => {
   if (event.pointerType === 'mouse') { pictureHover = true; updateMode(); }
 };
 peek.onpointerleave = () => { pictureHover = false; updateMode(); };
-peek.onpointerdown = event => {
-  if (event.pointerType === 'mouse' || !event.isPrimary) return;
-  peek.setPointerCapture(event.pointerId);
-  if (picking) pickPhoto = !pickPhoto;
-  else pictureHeld = true;
-  updateMode();
-};
-peek.onpointerup = peek.onpointercancel = peek.onlostpointercapture = () => {
-  pictureHeld = false;
+peek.onclick = event => {
+  if (!touchDevice() || event.pointerType === 'mouse') return;
+  picturePinned = !picturePinned;
   updateMode();
 };
 peek.oncontextmenu = event => event.preventDefault();
-el('peek').onfocus = () => { if (el('peek').matches(':focus-visible')) { pictureHover = true; updateMode(); } };
-el('peek').onblur = () => { pictureHover = false; updateMode(); };
-window.addEventListener('blur', () => { pictureKey = pictureHover = pictureHeld = false; updateMode(); });
+peek.onfocus = () => { if (!touchDevice() && peek.matches(':focus-visible')) { pictureHover = true; updateMode(); } };
+peek.onblur = () => { pictureHover = false; updateMode(); };
+window.addEventListener('blur', () => { pictureKey = pictureHover = false; updateMode(); });
 el('coverage').oninput = () => {
   if (points.length < 2) return;
   if (tool !== 'coverage') selectTool('coverage');
@@ -687,11 +711,13 @@ el('coverage').oninput = () => {
   const value = Number(el('coverage').value) * total / 100;
   const factor = (total - value) / (total - points[selected].weight);
   points.forEach((point, index) => { point.weight = index === selected ? value : point.weight * factor; });
-  update();
+  el('coverage-value').textContent = el('coverage').value + '%';
+  preview(true);
 };
 for (const id of parameterIds) el(id).oninput = () => {
   if (tool !== id) selectTool(id);
-  update();
+  el(id + '-value').textContent = el(id).value + '%';
+  preview(true);
 };
 function resetSettings() {
   for (const id of ['angle', ...parameterIds]) el(id).value = el(id).defaultValue;
@@ -705,19 +731,33 @@ el('reset-palette').onclick = () => {
   }
   resetPalette();
 };
+frame.addEventListener('transitionend', event => {
+  if (event.target === frame) frame.classList.remove('resizing');
+});
 el('canvas-size').onchange = () => {
   frame.classList.add('resizing');
+  fitCanvas();
   void playSound(aspectSound);
-  update();
+  update(false);
+  preview(true);
 };
 
 let saving = false;
+let readyToShare = null;
 let statusTimer;
 function setStatus(message, duration) {
   clearTimeout(statusTimer);
   el('status').toggleAttribute('data-picking', picking);
   el('status').textContent = message;
   if (duration) statusTimer = setTimeout(() => setStatus(''), duration);
+}
+
+function downloadImage(blob, name) {
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(blob);
+  link.download = name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 30000);
 }
 
 el('save').onclick = async () => {
@@ -729,19 +769,47 @@ el('save').onclick = async () => {
   const button = el('save');
   const type = el('format').value.toLowerCase();
   const [w, h] = dimensions();
+  const name = 'imgdrip-' + w + 'x' + h + '.' + type;
+  const nativeShare = touchDevice() &&
+    typeof navigator.share === 'function' && typeof navigator.canShare === 'function';
   button.disabled = true;
   try {
-    // Capture the current controls and colors before yielding to other input.
-    const out = document.createElement('canvas');
-    render(out, w, h);
-    const blob = await new Promise(resolve => out.toBlob(resolve, 'image/' + type, .95));
-    if (!blob) throw Error();
-    const link = document.createElement('a');
-    link.href = URL.createObjectURL(blob);
-    link.download = 'imgdrip-' + w + 'x' + h + '.' + type;
-    link.click();
+    const settings = gradientSettings(w, h);
+    const key = nativeShare ? JSON.stringify([ticket, type, settings]) : null;
+    let blob = readyToShare?.key === key ? readyToShare.blob : null;
+    readyToShare = null;
+    if (!blob) {
+      const out = document.createElement('canvas');
+      paint(out, renderGradient(settings));
+      blob = await new Promise(resolve => out.toBlob(resolve, 'image/' + type, .95));
+      if (!blob) throw Error();
+    }
+    if (nativeShare) {
+      try {
+        const data = {files: [new File([blob], name, {type: blob.type})]};
+        if (navigator.canShare(data)) {
+          // Slow encodes can outlast the tap. Reuse this exact export on a fresh tap.
+          if (navigator.userActivation?.isActive === false) {
+            if (ticket === version) {
+              readyToShare = {key, blob};
+              setStatus('Ready. Tap Save again to share.', 6000);
+            }
+            return;
+          }
+          await navigator.share(data);
+          if (ticket === version) setStatus('');
+          return;
+        }
+      } catch (error) {
+        if (error.name === 'AbortError') {
+          if (ticket === version) setStatus('');
+          return;
+        }
+        // Some browsers advertise sharing but reject files or block the sheet.
+      }
+    }
+    downloadImage(blob, name);
     if (ticket === version) setStatus('Gradient saved', 1800);
-    setTimeout(() => URL.revokeObjectURL(link.href), 30000);
   } catch {
     if (ticket === version) setStatus('Could not save this gradient. Try again.', 4000);
   } finally {
@@ -759,7 +827,11 @@ for (let index = 1; index < 40; index++) {
 dial.onblur = () => { delete dial.dataset.pointerFocus; };
 let drag=null;
 function turn(value){
-  el('angle').value=Math.max(-180,Math.min(180,Math.round(value)));update();
+  const next = clamp(Math.round(value), -180, 180);
+  if (Number(el('angle').value) === next) return;
+  el('angle').value = next;
+  updateRotation();
+  preview(true);
 }
 dial.onpointerdown=e=>{
   if(e.button!==0)return;
@@ -784,7 +856,7 @@ dial.onpointermove=e=>{
     delta = (drag.angle + delta + 540) % 360 - 180 - drag.angle;
   }
   if (Math.abs(delta) < 2 && !drag.moved) return;
-  drag.moved=true;scrubbing=true;
+  drag.moved=true;
   const step=e.shiftKey?5:1;
   turn(Math.round((drag.angle+delta)/step)*step);
 };
@@ -797,7 +869,7 @@ dial.onpointerup = event => {
   if (!drag.moved) resetRotation();
   dial.releasePointerCapture(event.pointerId);
 };
-dial.onlostpointercapture=()=>{drag=null;scrubbing=false;preview()};
+dial.onlostpointercapture=()=>{drag=null};
 dial.onkeydown=e=>{
   if (e.key === 'Enter') {
     e.preventDefault();
@@ -842,7 +914,8 @@ function applyPickerColor() {
   points[selected].color = color;
   el('hex').value = color.toUpperCase();
   positionPicker();
-  update();
+  update(false);
+  preview(true);
 }
 
 for (const id of ['sv', 'hue']) {
@@ -931,7 +1004,12 @@ el('dropper').onclick = () => {
   updateMode();
   el('cancel').focus({preventScroll: true});
 };
-el('cancel').onclick = () => { picking = false; updateMode(); };
+function stopPicking() {
+  picking = false;
+  picturePinned = false;
+  updateMode();
+}
+el('cancel').onclick = stopPicking;
 frame.addEventListener('click', event => {
   if (!picking) return;
   const target = frame.classList.contains('show-picture') ? source : canvas;
@@ -945,8 +1023,7 @@ frame.addEventListener('click', event => {
   const pixel = target.getContext('2d').getImageData(clamp(Math.floor(x), 0, target.width - 1), clamp(Math.floor(y), 0, target.height - 1), 1, 1).data;
   const alpha = pixel[3] / 255;
   points[selected].color = hex([...pixel.slice(0, 3)].map(v => v * alpha + 255 * (1 - alpha)));
-  picking = false;
-  updateMode();
+  stopPicking();
   readPickerColor();
   update();
 });
@@ -971,16 +1048,14 @@ document.addEventListener('pointerdown', event => {
   const activeColor = unified && event.target.closest('.swatch[aria-pressed=true], .pin[aria-pressed=true]');
   if (!picker.inert && !activeColor && !event.target.closest('.color-host, #picker')) showPicker(false);
   if (picking && !frame.contains(event.target) && !event.target.closest('#peek, #cancel')) {
-    picking = false;
-    updateMode();
+    stopPicking();
   }
 });
 document.addEventListener('keydown', event => {
   if (event.key === 'Escape') {
     if (!picker.inert) closePicker();
     if (!el('help').inert) showShortcuts(false);
-    picking = false;
-    updateMode();
+    stopPicking();
     return;
   }
   if (event.target === hexField || event.metaKey || event.ctrlKey || event.altKey || !points.length) return;
@@ -991,7 +1066,7 @@ document.addEventListener('keydown', event => {
 document.addEventListener('keyup', event => {
   if (event.code === 'KeyP') { pictureKey = false; updateMode(); }
 });
-new ResizeObserver(preview).observe(workspace);
+new ResizeObserver(() => { fitCanvas(); preview(); }).observe(workspace);
 window.addEventListener('resize', layoutEditor);
 window.visualViewport?.addEventListener('resize', positionOverlays);
 window.visualViewport?.addEventListener('scroll', positionOverlays);

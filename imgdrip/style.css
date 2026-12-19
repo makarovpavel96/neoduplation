@@ -70,7 +70,8 @@ button:focus-visible, input:focus-visible, [tabindex]:focus-visible { outline: 2
 .selector { padding-right: 12px; }
 .round { width: 44px; flex: none; }
 .muted { background: transparent; color: var(--muted); }
-.muted:hover, .muted[aria-expanded=true], #peek.previewing { color: var(--ink); }
+.muted[aria-expanded=true], #peek[aria-pressed=true] { color: var(--ink); }
+@media (hover: hover) { .muted:hover { color: var(--ink); } }
 #save, #done, .tools [aria-pressed=true] { background: var(--ink); color: var(--paper); }
 .menu-host > div { position: relative; }
 .selector .icon { transition: transform .16s; }
@@ -197,7 +198,7 @@ kbd { font: inherit; color: var(--ink); background: var(--shell); border-radius:
 
 /* Touch and compact windows share a single row for active and reserve colors. */
 .tools, .unified :is(.logo, .shortcuts, .color-host, .settings > .text-action) { display: none; }
-.unified #frame { border-radius: 16px; box-shadow: none; }
+.unified #frame { box-shadow: none; }
 .unified .dock { align-items: center; gap: var(--blrrr-mobile-action-gap); }
 .unified #palette { width: max-content; flex: none; }
 .unified .palette-tray {
