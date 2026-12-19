@@ -432,10 +432,12 @@ async function playSound(...notes) {
   }
 }
 
-// Capture activation before the file dialog opens.
+// Start feedback during click capture, before opening dialogs or changing the canvas.
 document.addEventListener('click', event => {
-  const button = event.target.closest('#upload, #markers, #current, #dropper, .menu-host .selector, .reset, [data-tool]');
-  if (button && !button.disabled) void playSound(clickSound);
+  const button = event.target.closest('#upload, #peek, #markers, #current, #dropper, .menu-host .selector, .reset, [data-tool]');
+  if (!button || button.disabled) return;
+  if (button === peek && !isPictureTap()) return;
+  void playSound(clickSound);
 }, true);
 
 for (const slider of document.querySelectorAll('.slider input, #hue')) {
@@ -698,6 +700,9 @@ el('markers').onclick = toggleMarkers;
 const peek = el('peek');
 // A tap can produce a mouse-style click. Keep the original input on hybrid devices.
 let peekTouch = false;
+function isPictureTap() {
+  return peekTouch || touchOnly();
+}
 peek.onpointerdown = event => {
   peekTouch = event.pointerType === 'touch' || event.pointerType === 'pen';
 };
@@ -710,13 +715,12 @@ peek.onpointerenter = event => {
 };
 peek.onpointerleave = () => { pictureHover = false; updateMode(); };
 peek.onclick = () => {
-  const toggle = peekTouch || touchOnly();
+  const toggle = isPictureTap();
   peekTouch = false;
   if (!toggle) return;
   pictureHover = false;
   picturePinned = !picturePinned;
   updateMode();
-  void playSound(clickSound);
 };
 peek.oncontextmenu = event => event.preventDefault();
 peek.onfocus = () => { if (!touchOnly() && peek.matches(':focus-visible')) { pictureHover = true; updateMode(); } };
