@@ -22,6 +22,8 @@ const picker = el('picker');
 const body = document.body;
 const coarse = matchMedia('(any-pointer: coarse)');
 const touchDevice = () => coarse.matches || navigator.maxTouchPoints > 0;
+const hoverPointer = matchMedia('(any-hover: hover)');
+const touchOnly = () => touchDevice() && !hoverPointer.matches;
 let layout, compact, unified;
 let tool = 'soft';
 let picturePinned = false;
@@ -101,9 +103,9 @@ function layoutEditor() {
   }
   body.classList.toggle('compact', compact);
   body.classList.toggle('unified', unified);
-  peek.classList.toggle('muted', !unified);
-  peek.title = unified ? 'Show picture' : 'Show picture · Hold P';
-  if (!unified) picturePinned = false;
+  peek.classList.toggle('muted', !touchDevice());
+  peek.title = touchOnly() ? 'Show picture' : 'Show picture · Hold P';
+  if (!touchDevice()) picturePinned = false;
   body.classList.toggle('tablet', unified && !compact);
   body.classList.toggle('short-bar', compact && (!portrait || editorWidth < 600));
   if (compact && coverage.parentElement !== settings) settings.prepend(coverage);
@@ -694,19 +696,30 @@ document.ondrop = e => { e.preventDefault(); load(e.dataTransfer.files[0]); };
 document.onpaste = e => { if (e.clipboardData.files.length) load(e.clipboardData.files[0]); };
 el('markers').onclick = toggleMarkers;
 const peek = el('peek');
+// A tap can produce a mouse-style click. Keep the original input on hybrid devices.
+let peekTouch = false;
+peek.onpointerdown = event => {
+  peekTouch = event.pointerType === 'touch' || event.pointerType === 'pen';
+};
+peek.onpointercancel = () => { peekTouch = false; };
 peek.onpointerenter = event => {
-  if (event.pointerType === 'mouse' && !touchDevice()) { pictureHover = true; updateMode(); }
+  if (event.pointerType !== 'mouse' || touchOnly()) return;
+  picturePinned = false;
+  pictureHover = true;
+  updateMode();
 };
 peek.onpointerleave = () => { pictureHover = false; updateMode(); };
 peek.onclick = () => {
-  // Mobile browsers can report a tap as a mouse click.
-  if (!unified) return;
+  const toggle = peekTouch || touchOnly();
+  peekTouch = false;
+  if (!toggle) return;
   pictureHover = false;
   picturePinned = !picturePinned;
   updateMode();
+  void playSound(clickSound);
 };
 peek.oncontextmenu = event => event.preventDefault();
-peek.onfocus = () => { if (!touchDevice() && peek.matches(':focus-visible')) { pictureHover = true; updateMode(); } };
+peek.onfocus = () => { if (!touchOnly() && peek.matches(':focus-visible')) { pictureHover = true; updateMode(); } };
 peek.onblur = () => { pictureHover = false; updateMode(); };
 window.addEventListener('blur', () => { pictureKey = pictureHover = false; updateMode(); });
 el('coverage').oninput = () => {
@@ -1076,5 +1089,6 @@ window.addEventListener('resize', layoutEditor);
 window.visualViewport?.addEventListener('resize', positionOverlays);
 window.visualViewport?.addEventListener('scroll', positionOverlays);
 coarse.addEventListener('change', layoutEditor);
+hoverPointer.addEventListener('change', layoutEditor);
 layoutEditor();
 load('assets/default-photo.JPG');
