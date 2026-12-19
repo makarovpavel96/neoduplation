@@ -101,6 +101,9 @@ function layoutEditor() {
   }
   body.classList.toggle('compact', compact);
   body.classList.toggle('unified', unified);
+  peek.classList.toggle('muted', !unified);
+  peek.title = unified ? 'Show picture' : 'Show picture · Hold P';
+  if (!unified) picturePinned = false;
   body.classList.toggle('tablet', unified && !compact);
   body.classList.toggle('short-bar', compact && (!portrait || editorWidth < 600));
   if (compact && coverage.parentElement !== settings) settings.prepend(coverage);
@@ -692,11 +695,13 @@ document.onpaste = e => { if (e.clipboardData.files.length) load(e.clipboardData
 el('markers').onclick = toggleMarkers;
 const peek = el('peek');
 peek.onpointerenter = event => {
-  if (event.pointerType === 'mouse') { pictureHover = true; updateMode(); }
+  if (event.pointerType === 'mouse' && !touchDevice()) { pictureHover = true; updateMode(); }
 };
 peek.onpointerleave = () => { pictureHover = false; updateMode(); };
-peek.onclick = event => {
-  if (!touchDevice() || event.pointerType === 'mouse') return;
+peek.onclick = () => {
+  // Mobile browsers can report a tap as a mouse click.
+  if (!unified) return;
+  pictureHover = false;
   picturePinned = !picturePinned;
   updateMode();
 };
