@@ -197,7 +197,7 @@ canvas, #pins { position: absolute; inset: 0; width: 100%; height: 100%; }
   visibility: hidden; transition: visibility 0s 200ms;
 }
 body:not(.unified) #palette:not(.single):is(:hover, .dragging, :has(:focus-visible)) .palette-tray {
-  height: 94px; width: max(100%, 16px + var(--reserve-count) * var(--step));
+  height: 94px; width: calc(16px + max(var(--active-count), var(--reserve-count)) * var(--step));
   transition: height 420ms cubic-bezier(.22,1,.36,1), width 420ms cubic-bezier(.22,1,.36,1);
 }
 body:not(.unified) #palette:not(.single):is(:hover, .dragging, :has(:focus-visible)) #reserve { visibility: visible; transition: none; }
@@ -233,18 +233,23 @@ kbd { font: inherit; color: var(--ink); background: var(--shell); border-radius:
 .unified .dock { align-items: center; gap: var(--blrrr-mobile-action-gap); }
 .unified #palette { width: max-content; flex: none; }
 .unified .palette-tray {
-  position: relative; width: max-content; align-items: center; gap: 12px;
-  overflow: visible; flex-direction: row-reverse;
+  /* Size the shell from both rows, independent of the animated active width. */
+  position: relative; width: calc(26px + (var(--active-count) + var(--reserve-count)) * var(--step));
+  align-items: center; gap: 12px; overflow: visible; flex-direction: row-reverse;
+  justify-content: flex-end; transition: width 420ms cubic-bezier(.22,1,.36,1);
 }
-.unified #colors { width: auto; }
+.unified .palette-tray:has(#reserve:empty) { width: calc(16px + var(--active-count) * var(--step)); }
+.unified #colors { width: auto; flex: none; justify-content: flex-start; }
 .unified #reserve {
-  position: static; width: auto; height: 44px; padding: 0 10px 0 0;
+  position: static; width: auto; flex: 1; min-width: 0; height: 44px; padding: 0 10px 0 0;
   visibility: visible; transition: none;
 }
 .unified #reserve:empty { display: none; }
 .unified .swatch { touch-action: none; user-select: none; -webkit-touch-callout: none; }
 .unified .swatch::before { content: ""; position: absolute; inset: -4px; }
-.unified .swatch.moving { z-index: 2; box-shadow: var(--thumb); }
+.swatch { transition: opacity 130ms ease-out, scale 130ms ease-out; }
+.swatch.drag-source { opacity: .35; }
+.unified .swatch.moving { z-index: 2; scale: 1.18; box-shadow: var(--thumb); }
 .unified .coverage:has(input:disabled) { opacity: .45; }
 .unified .dock > :last-child { margin-left: 8px; }
 .unified #picker { transform-origin: center bottom; }

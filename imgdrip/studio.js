@@ -508,7 +508,45 @@ function freePosition() {
   return best;
 }
 
-function moveColor(point, activate) {
+// controls() rebuilds both rows. Match swatches by point, even for duplicate colors.
+function palettePositions() {
+  const positions = new Map();
+  for (const [row, list] of [[el('colors'), points], [el('reserve'), reserve]]) {
+    list.forEach((point, i) => {
+      const button = row.children[i];
+      positions.set(point, {button, rect: button.getBoundingClientRect()});
+    });
+  }
+  return positions;
+}
+
+function animatePalette(before, width, point, drop) {
+  const timing = {duration: 420, easing: 'cubic-bezier(.22,1,.36,1)'};
+  const block = el(unified ? 'colors' : 'palette');
+  block.getAnimations().filter(a => a.id === 'palette-size').forEach(a => a.cancel());
+  const target = block.getBoundingClientRect().width;
+  block.animate([{width: width + 'px'}, {width: target + 'px'}], {...timing, id: 'palette-size'});
+
+  // Measure at the starting width so the dock's own motion isn't counted twice.
+  for (const [color, {button, rect}] of palettePositions()) {
+    const from = before.get(color).rect;
+    const landing = color === point && drop;
+    const x = (landing ? drop.clientX : from.left + from.width / 2) - rect.left - rect.width / 2;
+    const y = (landing ? drop.clientY : from.top + from.height / 2) - rect.top - rect.height / 2;
+    if (!x && !y && color !== point) continue;
+    const scale = color === point ? 1.18 : 1;
+    const zIndex = color === point ? 2 : 1;
+    button.animate([
+      {transform: `translate(${x}px, ${y}px) scale(${scale})`, zIndex},
+      {transform: 'none', zIndex}
+    ], timing);
+  }
+}
+
+function moveColor(point, activate, drop) {
+  const motion = !matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const before = motion && palettePositions();
+  const width = motion && el(unified ? 'colors' : 'palette').getBoundingClientRect().width;
   if (activate) {
     if (!reserve.includes(point)) return;
     if (point.x === undefined) Object.assign(point, freePosition());
@@ -526,6 +564,7 @@ function moveColor(point, activate) {
   controls();
   selectTool('coverage');
   update(false);
+  if (motion) animatePalette(before, width, point, drop);
 }
 
 let draggedColor = null;
@@ -589,6 +628,7 @@ function swatch(point, active, index) {
   };
   button.ondragstart = event => {
     draggedColor = point;
+    button.classList.add('drag-source');
     event.dataTransfer.effectAllowed = 'move';
     event.dataTransfer.setData('text/plain', point.color);
     el('palette').classList.add('dragging');
@@ -607,6 +647,7 @@ function swatch(point, active, index) {
 
 function endDrag() {
   draggedColor = null;
+  document.querySelector('.drag-source')?.classList.remove('drag-source');
   el('palette').classList.remove('dragging');
 }
 
@@ -664,7 +705,7 @@ for (const id of ['colors', 'reserve']) {
     if (!draggedColor) return;
     event.preventDefault();
     event.stopPropagation();
-    moveColor(draggedColor, id === 'colors');
+    moveColor(draggedColor, id === 'colors', event);
     endDrag();
   };
 }
