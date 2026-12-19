@@ -414,7 +414,7 @@ const saveSound = [
   {wave: 'sine', hz: 880, cutoff: 2800, peak: 0.046, attack: 0.006, duration: 0.460, delay: 0.095},
   {wave: 'sine', hz: 1760, peak: 0.009, attack: 0.008, duration: 0.300, delay: 0.100},
 ];
-const soundVolume = 0.6;
+const soundVolume = 1;
 let editorAudio;
 function scheduleNote(context, note, start) {
   const tone = context.createOscillator();
