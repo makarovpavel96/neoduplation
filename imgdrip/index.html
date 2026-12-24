@@ -18,7 +18,7 @@
     updateFavicon();
     darkTheme.addEventListener('change', updateFavicon);
   </script>
-  <link rel="stylesheet" href="style.css?v=6f3e99fb5d">
+  <link rel="stylesheet" href="style.css?v=b6f4df9dd2">
   <link rel="preload" as="image" href="assets/logo.png">
   <link rel="preload" as="image" href="assets/default-photo.JPG">
 </head>
@@ -62,6 +62,11 @@
   <path d="M8 12h.01" />
   <rect width="20" height="16" x="2" y="4" rx="2" />
 </symbol>
+<symbol id="icon-circle-help" viewBox="0 0 24 24">
+  <circle cx="12" cy="12" r="10" />
+  <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3" />
+  <path d="M12 17h.01" />
+</symbol>
 <symbol id="icon-chevron-down" viewBox="0 0 24 24">
   <path d="m6 9 6 6 6-6" />
 </symbol>
@@ -103,7 +108,7 @@
           <div class="text-action"><span>Rotate</span><div id="dial" tabindex="0" role="slider" aria-label="Rotation" aria-valuemin="0" aria-valuemax="359" aria-valuenow="0" title="Drag the rim to rotate or drag the center horizontally · Shift for 5° steps · Click to reset"><svg class="dial-face" viewBox="0 0 48 48" aria-hidden="true" focusable="false">
             <g class="dial-ticks"><rect x="23.5" y="4" width="1" height="2" rx=".5"/></g>
             <rect class="dial-pointer" x="23" y="4" width="2" height="6" rx="1"/>
-            <circle class="degree" cx="45" cy="3" r="2"/>
+            <circle class="degree" cx="44" cy="4" r="2"/>
           </svg><output id="angleval">0</output></div><input id="angle" type="range" min="0" max="359" value="0" hidden></div>
           <div class="action-stack tools" role="group" aria-label="Gradient parameters">
             <button class="pill" data-tool="soft">Softness</button>
@@ -168,16 +173,41 @@
   </div>
   <button class="pill" id="cancel" hidden>Cancel</button>
   <div class="action-stack shortcuts" inert>
-    <button class="round muted" id="keys" aria-label="Keyboard shortcuts" aria-controls="help" aria-expanded="false"><svg class="icon" aria-hidden="true"><use href="#icon-keyboard"></use></svg></button>
-    <div id="help" class="popup popup-up" inert>
-      <div><svg class="icon" aria-hidden="true"><use href="#icon-image"></use></svg>Show picture <span>Hold <kbd>P</kbd></span></div>
-      <div><svg class="icon" aria-hidden="true"><use href="#icon-eye"></use></svg>Show/hide markers <span><kbd>M</kbd></span></div>
-      <div><i></i>Pick color <span><kbd>1</kbd> ... <kbd>7</kbd></span></div>
+    <div class="shortcut-hint">
+      <button class="round" id="keys" aria-label="Keyboard shortcuts" aria-controls="help" aria-expanded="false"><svg class="icon" aria-hidden="true"><use href="#icon-keyboard"></use></svg></button>
+      <div id="help" class="popup popup-up" inert>
+        <div><svg class="icon" aria-hidden="true"><use href="#icon-image"></use></svg>Show picture <span>Hold <kbd>P</kbd></span></div>
+        <div><svg class="icon" aria-hidden="true"><use href="#icon-eye"></use></svg>Show/hide markers <span><kbd>M</kbd></span></div>
+        <div><i></i>Pick color <span><kbd>1</kbd> ... <kbd>7</kbd></span></div>
+        <button id="replay-tour">Replay tour <kbd>?</kbd></button>
+      </div>
     </div>
+    <button class="round" id="start-tour" aria-label="Start tour" title="Start tour" aria-haspopup="dialog" aria-controls="tour-card"><svg class="icon" aria-hidden="true"><use href="#icon-circle-help"></use></svg></button>
   </div>
   <div id="status" role="status"></div>
+  <div id="tour" hidden>
+    <svg aria-hidden="true" width="100%" height="100%">
+      <mask id="tour-mask">
+        <rect width="100%" height="100%" fill="white"/>
+        <rect id="tour-target" rx="36"/>
+        <rect id="tour-area" rx="36"/>
+      </mask>
+      <rect width="100%" height="100%" mask="url(#tour-mask)"/>
+    </svg>
+    <section id="tour-card" role="dialog" aria-modal="true" tabindex="-1" aria-label="Editor tour" aria-describedby="tour-copy">
+      <header>
+        <span id="tour-count"></span>
+        <div class="action-stack bare"><button class="pill transparent" id="tour-skip">Skip tour</button></div>
+      </header>
+      <p id="tour-copy" aria-live="polite" aria-atomic="true"></p>
+      <footer>
+        <div class="action-stack bare"><button class="pill transparent" id="tour-back">Back</button></div>
+        <div class="action-stack bare"><button class="pill" id="tour-next">Next</button></div>
+      </footer>
+    </section>
+  </div>
   <script src="gradient.js"></script>
-  <script src="studio.js?v=c99b8cedf3"></script>
+  <script src="studio.js?v=5395842af0"></script>
   <script src="create-menu.bundle.js"></script>
 </body>
 </html>

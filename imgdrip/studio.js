@@ -122,6 +122,7 @@ function layoutEditor() {
   update();
   fitCanvas();
   positionOverlays();
+  if (!el('tour').hidden) tour.layout();
 }
 
 function gradientSettings(w, h) {
@@ -144,6 +145,7 @@ function finishStartup() {
   const splash = startup;
   startup = null;
   rail.inert = shortcuts.inert = false;
+  if (points.length) tour.firstVisit();
   // Don't fade a blank screen if the first frame beat the logo's CSS delay.
   if (getComputedStyle(splash.querySelector('.startup-mark')).visibility === 'hidden' ||
       matchMedia('(prefers-reduced-motion: reduce)').matches) {
@@ -461,6 +463,18 @@ async function playSound(sound = []) {
   }
 }
 
+// Match the horizontal travel of a 44px icon button pressed to 96%, even on long labels.
+function sizeButtonPress(event) {
+  const button = event.target.closest('button:enabled');
+  if (!button) return;
+  const width = Math.max(44, button.offsetWidth);
+  button.style.setProperty('--press-x', 1 - 44 * .04 / width);
+}
+document.addEventListener('pointerdown', sizeButtonPress, true);
+document.addEventListener('keydown', event => {
+  if (!event.repeat && (event.key === ' ' || event.key === 'Enter')) sizeButtonPress(event);
+}, true);
+
 // Start feedback during click capture, before opening dialogs or changing the canvas.
 document.addEventListener('click', event => {
   const button = event.target.closest('#upload, #peek, #markers, #current, #dropper, .menu-host .selector, .reset, [data-tool]');
@@ -737,7 +751,7 @@ function resetPalette() {
 }
 
 async function load(input) {
-  if (!input) return;
+  if (!input || !el('tour').hidden) return;
   const ticket = ++version;
   const file = input instanceof Blob;
   const url = file ? URL.createObjectURL(input) : input;
@@ -748,6 +762,7 @@ async function load(input) {
     await img.decode();
     if (ticket !== version) return;
     const palette = extract(img);
+    if (!el('tour').hidden) tour.close();
     drawSource(img);
     originalPalette = palette;
     setStatus('');
@@ -1140,17 +1155,200 @@ function showShortcuts(open) {
   el('keys').setAttribute('aria-expanded', open);
 }
 const shortcuts = document.querySelector('.shortcuts');
-let shortcutsLeaveTimer;
-shortcuts.onpointerenter = () => {
-  clearTimeout(shortcutsLeaveTimer);
-  showShortcuts(true);
-};
-shortcuts.onpointerleave = () => {
-  // Allow the pointer to cross the gap diagonally into the wider panel.
-  shortcutsLeaveTimer = setTimeout(() => showShortcuts(el('keys').matches(':focus-visible')), 100);
-};
-el('keys').onfocus = () => { if (el('keys').matches(':focus-visible')) showShortcuts(true); };
-el('keys').onblur = () => showShortcuts(shortcuts.matches(':hover'));
+const shortcutHint = document.querySelector('.shortcut-hint');
+el('keys').onclick = () => showShortcuts(el('help').inert);
+function dismissShortcuts(event) {
+  if (!el('help').inert && !shortcutHint.contains(event.target)) showShortcuts(false);
+}
+document.addEventListener('pointerdown', dismissShortcuts);
+document.addEventListener('focusin', dismissShortcuts);
+
+const tour = (() => {
+  const root = el('tour'), card = el('tour-card'), palette = el('palette');
+  const tray = palette.querySelector('.palette-tray');
+  const storageKey = 'imgdrip.tour.v1';
+  const copy = [
+    'It’s your palette. Select a color to edit its shade or adjust its area in the gradient',
+    'Imgdrip picks up to 7 colors from your image. Drag colors into or out of the active palette',
+    'Drag any marker to move its color across the gradient',
+    'Use Rotate and Bend to change the shape. Adjust softness, grain and saturation to finish your gradient'
+  ];
+  let step = 0, previousFocus, previousTool, previousPicture, restoreMarkers, moveTimer, cardMove;
+
+  const gap = 12;
+  function highlight(id, element) {
+    const padding = element === frame ? 0 : 12;
+    const rect = element.getBoundingClientRect();
+    const gutter = compact && element === dock ? parseFloat(getComputedStyle(dock).paddingLeft) : 0;
+    // The tray expands up and left. Anchor to its final bounds from the first frame.
+    let {width, height} = rect;
+    if (element === tray && !unified) {
+      for (const animation of tray.getAnimations()) {
+        const end = animation.effect.getKeyframes().at(-1);
+        if (animation.transitionProperty === 'width') width = parseFloat(end.width);
+        if (animation.transitionProperty === 'height') height = parseFloat(end.height);
+      }
+    }
+    const left = Math.max(0, rect.right - width + gutter - padding);
+    const top = Math.max(0, rect.bottom - height - padding);
+    const right = Math.min(innerWidth, rect.right - gutter + padding);
+    const bottom = Math.min(innerHeight, rect.bottom + padding);
+    const target = el(id);
+    target.setAttribute('rx', element === frame ? 24 : 36);
+    target.setAttribute('x', left);
+    target.setAttribute('y', top);
+    target.setAttribute('width', Math.max(0, right - left));
+    target.setAttribute('height', Math.max(0, bottom - top));
+    return {left, top, right, bottom};
+  }
+
+  function place() {
+    if (root.hidden) return;
+    const target = [dock, tray, frame, settings][step];
+    const box = highlight('tour-target', target);
+    const separateSlider = step === 0 && compact && tool === 'coverage';
+    el('tour-area').style.display = separateSlider ? '' : 'none';
+    if (separateSlider) box.top = highlight('tour-area', coverage).top;
+
+    // Keep the entire canvas visible, even at the tallest aspect ratio.
+    const sideways = layout === 'landscape';
+    const right = step === 2 && layout !== 'portrait';
+    const left = step !== 2 && (sideways || step === 3 && !compact);
+    const space = right ? innerWidth - box.right : left ? box.left : innerWidth;
+    const height = right || left ? innerHeight - 16 : (step === 2 ? innerHeight - box.bottom : box.top) - gap - 8;
+    card.style.maxHeight = height + 'px';
+    card.style.width = Math.min(340, space - gap - 8, innerWidth - 32) + 'px';
+    const w = card.offsetWidth, h = card.offsetHeight;
+    let x = (box.left + box.right - w) / 2, y = box.top - h - gap;
+    if (right || left) {
+      x = right ? box.right + gap : box.left - w - gap;
+      y = (box.top + box.bottom - h) / 2;
+    } else if (step === 2) {
+      y = box.bottom + gap;
+    }
+    card.style.left = clamp(x, 8, innerWidth - w - 8) + 'px';
+    card.style.top = clamp(y, 8, innerHeight - h - 8) + 'px';
+  }
+
+  function syncLayout() {
+    if (step === 0 && unified && tool !== 'coverage') selectTool('coverage');
+    if (step === 3 && tool === 'coverage') selectTool('soft');
+    if (step === 1) revealInStrip(palette);
+    update(false);
+    place();
+  }
+
+  function show(index) {
+    const opening = root.hidden;
+    const from = !opening && !matchMedia('(prefers-reduced-motion: reduce)').matches
+      ? card.getBoundingClientRect() : null;
+    cardMove?.cancel();
+    step = index;
+    palette.classList.toggle('tour-open', step === 1);
+    if (step === 2 && !markersVisible) {
+      toggleMarkers();
+      restoreMarkers = true;
+    } else if (step !== 2 && restoreMarkers) {
+      toggleMarkers();
+      restoreMarkers = false;
+    }
+    el('tour-count').textContent = (step + 1) + ' / ' + copy.length;
+    el('tour-copy').textContent = copy[step];
+    el('tour-back').parentElement.hidden = step === 0;
+    el('tour-skip').parentElement.hidden = step === copy.length - 1;
+    el('tour-next').textContent = step === copy.length - 1 ? 'Done' : 'Next';
+    root.classList.toggle('moving', !opening);
+    clearTimeout(moveTimer);
+    moveTimer = setTimeout(() => root.classList.remove('moving'), 360);
+    root.hidden = false;
+    syncLayout();
+    if (from) {
+      // Move and resize together so both the center and corners follow straight lines.
+      const to = card.getBoundingClientRect();
+      const dx = from.left - to.left + (from.width - to.width) / 2;
+      const dy = from.top - to.top + (from.height - to.height) / 2;
+      cardMove = card.animate([
+        {transform: `translate(${dx}px, ${dy}px) scale(${from.width / to.width}, ${from.height / to.height})`},
+        {transform: 'none'}
+      ], {duration: 300, easing: 'ease'});
+    }
+    if (opening) card.focus({preventScroll: true});
+    else if (!step || !card.contains(document.activeElement)) el('tour-next').focus({preventScroll: true});
+  }
+
+  const observer = new ResizeObserver(place);
+  // A captured drag can keep sending moves after its control becomes inert.
+  let editing = false;
+  rail.addEventListener('pointerdown', () => { editing = true; });
+  for (const type of ['pointerup', 'pointercancel', 'blur']) {
+    window.addEventListener(type, () => { editing = false; });
+  }
+  function open() {
+    if (!root.hidden || !points.length || startup || picking || draggedColor || editing) return;
+    previousFocus = el('help').contains(document.activeElement) ? el('keys') : document.activeElement;
+    previousTool = tool;
+    previousPicture = picturePinned;
+    showShortcuts(false);
+    showPicker(false);
+    pictureKey = pictureHover = picturePinned = false;
+    updateMode();
+    rail.inert = shortcuts.inert = true;
+    show(0);
+    for (const item of [dock, tray, frame, settings, card]) observer.observe(item);
+    rail.addEventListener('scroll', place, true);
+  }
+
+  async function close(animate = false) {
+    if (root.hidden || root.inert) return;
+    try { localStorage.setItem(storageKey, 'done'); } catch { /* Storage may be blocked. */ }
+    observer.disconnect();
+    rail.removeEventListener('scroll', place, true);
+    if (animate) {
+      root.inert = true;
+      root.classList.add('closing');
+      // With reduced motion there is no transition to wait for.
+      await Promise.allSettled(root.getAnimations().map(animation => animation.finished));
+      root.classList.remove('closing');
+      root.inert = false;
+    }
+    root.hidden = true;
+    palette.classList.remove('tour-open');
+    rail.inert = shortcuts.inert = false;
+    picturePinned = previousPicture && touchDevice();
+    if (restoreMarkers) toggleMarkers();
+    else updateMode();
+    restoreMarkers = false;
+    if (previousTool !== tool) selectTool(previousTool);
+    update(false);
+    const target = previousFocus?.isConnected && previousFocus !== body ? previousFocus : el('upload');
+    target.focus({preventScroll: true});
+  }
+
+  function firstVisit() {
+    try { if (localStorage.getItem(storageKey) && location.hash !== '#tour') return; } catch {}
+    open();
+  }
+
+  el('tour-next').onclick = () => step === copy.length - 1 ? close(true) : show(step + 1);
+  card.onkeydown = event => {
+    if (event.target === card && event.key === 'Enter') el('tour-next').click();
+    if (event.key !== 'Tab') return;
+    const first = step === copy.length - 1 ? el('tour-back') : el('tour-skip');
+    const last = el('tour-next');
+    if (event.target === card || event.target === (event.shiftKey ? first : last)) {
+      event.preventDefault();
+      (event.shiftKey ? last : first).focus();
+    }
+  };
+  el('tour-back').onclick = () => show(step - 1);
+  el('tour-skip').onclick = () => close(true);
+  el('start-tour').onclick = open;
+  el('replay-tour').onclick = open;
+  window.addEventListener('hashchange', () => { if (location.hash === '#tour') open(); });
+
+  return {firstVisit, open, close, layout: syncLayout};
+})();
+
 document.addEventListener('pointerdown', event => {
   const activeColor = unified && event.target.closest('.swatch[aria-pressed=true], .pin[aria-pressed=true]');
   if (!picker.inert && !activeColor && !event.target.closest('.color-host, #picker')) showPicker(false);
@@ -1159,13 +1357,21 @@ document.addEventListener('pointerdown', event => {
   }
 });
 document.addEventListener('keydown', event => {
+  if (!el('tour').hidden) {
+    if (event.key === 'Escape') tour.close(true);
+    return;
+  }
   if (event.key === 'Escape') {
     if (!picker.inert) closePicker();
-    if (!el('help').inert) showShortcuts(false);
+    if (!el('help').inert) {
+      showShortcuts(false);
+      el('keys').focus({preventScroll: true});
+    }
     stopPicking();
     return;
   }
   if (event.target === hexField || event.metaKey || event.ctrlKey || event.altKey || !points.length) return;
+  if (event.key === '?' && !event.repeat) tour.open();
   if (event.code === 'KeyP') { event.preventDefault(); pictureKey = true; updateMode(); }
   if (event.code === 'KeyM' && !event.repeat) toggleMarkers();
   if (/^[1-7]$/.test(event.key) && Number(event.key) <= points.length) choosePaletteColor(Number(event.key) - 1);
