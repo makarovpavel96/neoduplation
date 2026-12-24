@@ -100,11 +100,11 @@
     <div class="controls" inert>
       <aside class="settings" aria-label="Gradient settings">
         <div class="tool-strip strip">
-          <div class="text-action"><span>Rotate</span><div id="dial" tabindex="0" role="slider" aria-label="Rotation" aria-valuemin="-180" aria-valuemax="180" aria-valuenow="0" title="Drag to rotate · Shift for 5° steps · Click to reset"><svg class="dial-face" viewBox="0 0 48 48" aria-hidden="true" focusable="false">
+          <div class="text-action"><span>Rotate</span><div id="dial" tabindex="0" role="slider" aria-label="Rotation" aria-valuemin="0" aria-valuemax="359" aria-valuenow="0" title="Drag the rim to rotate or drag the center horizontally · Shift for 5° steps · Click to reset"><svg class="dial-face" viewBox="0 0 48 48" aria-hidden="true" focusable="false">
             <g class="dial-ticks"><rect x="23.5" y="4" width="1" height="2" rx=".5"/></g>
             <rect class="dial-pointer" x="23" y="4" width="2" height="6" rx="1"/>
             <circle class="degree" cx="45" cy="3" r="2"/>
-          </svg><output id="angleval">0</output></div><input id="angle" type="range" min="-180" max="180" value="0" hidden></div>
+          </svg><output id="angleval">0</output></div><input id="angle" type="range" min="0" max="359" value="0" hidden></div>
           <div class="action-stack tools" role="group" aria-label="Gradient parameters">
             <button class="pill" data-tool="soft">Softness</button>
             <button class="pill" data-tool="warp">Bend</button>
@@ -177,7 +177,7 @@
   </div>
   <div id="status" role="status"></div>
   <script src="gradient.js"></script>
-  <script src="studio.js?v=c30602a741"></script>
+  <script src="studio.js?v=c99b8cedf3"></script>
   <script src="create-menu.bundle.js"></script>
 </body>
 </html>

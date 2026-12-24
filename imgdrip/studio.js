@@ -406,6 +406,13 @@ function selectColor(index) {
 
 // “poke” from https://bencho.dev/blocks/stacked-bars
 const clickSound = {wave: 'triangle', hz: 380, cutoff: 1700, peak: 0.047, attack: 0.005, duration: 0.020};
+const dialSound = [
+  {wave: 'triangle', hz: 310, endHz: 208, cutoff: 1450, peak: 0.030, attack: 0.0012, duration: 0.025},
+  {wave: 'sine', hz: 1460, endHz: 850, peak: 0.012, attack: 0.00045, duration: 0.008},
+  {wave: 'sine', hz: 770, endHz: 590, peak: 0.007, attack: 0.0007, duration: 0.012, delay: 0.0035},
+];
+const dialTickInterval = 0.05; // Seconds on the audio clock.
+let lastDialTick = -Infinity;
 // “swoop” from the central arrow at https://bencho.dev/blocks/asset-swap
 const aspectSound = {wave: 'sine', hz: 214, endHz: 124, cutoff: 560, peak: 0.065, attack: 0.090, duration: 0.241};
 // “Paid” from https://bencho.dev/sounds/paid
@@ -438,13 +445,17 @@ function scheduleNote(context, note, start) {
   tone.stop(end + 0.020);
 }
 
-async function playSound(...notes) {
+async function playSound(sound = []) {
   if (!window.AudioContext) return;
   try {
     editorAudio ??= new AudioContext();
     if (editorAudio.state !== 'running') await editorAudio.resume();
     const now = editorAudio.currentTime;
-    for (const note of notes) scheduleNote(editorAudio, note, now + (note.delay ?? 0));
+    if (sound === dialSound) {
+      if (now - lastDialTick < dialTickInterval) return;
+      lastDialTick = now;
+    }
+    for (const note of Array.isArray(sound) ? sound : [sound]) scheduleNote(editorAudio, note, now + (note.delay ?? 0));
   } catch {
     // The editor remains usable when the browser blocks audio playback.
   }
@@ -848,7 +859,7 @@ el('save').onclick = async () => {
   const ticket = version;
   saving = true;
   setStatus('Saving…');
-  void playSound(...saveSound);
+  void playSound(saveSound);
   const button = el('save');
   const type = el('format').value.toLowerCase();
   const [w, h] = dimensions();
@@ -902,28 +913,41 @@ el('save').onclick = async () => {
 };
 const dial=el('dial');
 const firstTick = dial.querySelector('.dial-ticks rect');
-for (let index = 1; index < 40; index++) {
+const dialStep = 9;
+for (let index = 1; index < 360 / dialStep; index++) {
   const tick = firstTick.cloneNode();
-  tick.setAttribute('transform', 'rotate(' + index * 9 + ' 24 24)');
+  tick.setAttribute('transform', 'rotate(' + index * dialStep + ' 24 24)');
   firstTick.parentNode.append(tick);
 }
 dial.onblur = () => { delete dial.dataset.pointerFocus; };
 let drag=null;
-function turn(value){
-  const next = clamp(Math.round(value), -180, 180);
-  if (Number(el('angle').value) === next) return;
+function wrapDegrees(value) {
+  return ((value % 360) + 360) % 360;
+}
+function turn(value, tick = true){
+  const next = wrapDegrees(Math.round(value));
+  const previous = Number(el('angle').value);
+  if (previous === next) return;
+  // Count arrival at a mark in either direction, including across 0°.
+  const delta = wrapDegrees(next - previous + 180) - 180;
+  const division = delta > 0 ? Math.floor : Math.ceil;
+  if (tick && division(previous / dialStep) !== division((previous + delta) / dialStep)) {
+    void playSound(dialSound);
+  }
   el('angle').value = next;
   updateRotation();
   preview(true);
 }
 dial.onpointerdown=e=>{
   if(e.button!==0)return;
+  void playSound(); // Unlock audio during the press, before the first movement.
   dial.dataset.pointerFocus = '';
   dial.focus();dial.setPointerCapture(e.pointerId);
   const bounds = dial.getBoundingClientRect();
   const cx = bounds.left + bounds.width / 2;
   const cy = bounds.top + bounds.height / 2;
-  const circular = e.pointerType === 'touch' && Math.hypot(e.clientX - cx, e.clientY - cy) >= 10;
+  const centerRadius = e.pointerType === 'touch' ? 10 : 14;
+  const circular = Math.hypot(e.clientX - cx, e.clientY - cy) >= centerRadius;
   drag = {
     id: e.pointerId, x: e.clientX, y: e.clientY, angle: Number(el('angle').value),
     moved: false, circular, cx, cy
@@ -935,8 +959,8 @@ dial.onpointermove=e=>{
   if (drag.circular) {
     const start = Math.atan2(drag.y - drag.cy, drag.x - drag.cx);
     const current = Math.atan2(e.clientY - drag.cy, e.clientX - drag.cx);
-    delta = (current - start) * 180 / Math.PI;
-    delta = (drag.angle + delta + 540) % 360 - 180 - drag.angle;
+    // Measure from the press point so crossing the atan2 seam preserves the drag threshold.
+    delta = wrapDegrees((current - start) * 180 / Math.PI + 180) - 180;
   }
   if (Math.abs(delta) < 2 && !drag.moved) return;
   drag.moved=true;
@@ -944,7 +968,7 @@ dial.onpointermove=e=>{
   turn(Math.round((drag.angle+delta)/step)*step);
 };
 function resetRotation() {
-  turn(0);
+  turn(0, false);
   void playSound(clickSound);
 }
 dial.onpointerup = event => {
@@ -960,8 +984,8 @@ dial.onkeydown=e=>{
     return;
   }
   const step=e.shiftKey?5:1,now=Number(el('angle').value);
-  const next={ArrowRight:now+step,ArrowUp:now+step,ArrowLeft:now-step,ArrowDown:now-step,Home:-180,End:180}[e.key];
-  if(next!==undefined){e.preventDefault();turn(next)}
+  const next={ArrowRight:now+step,ArrowUp:now+step,ArrowLeft:now-step,ArrowDown:now-step,Home:0,End:359}[e.key];
+  if(next!==undefined){e.preventDefault();turn(next, e.key.startsWith('Arrow'))}
 };
 
 function readPickerColor() {
