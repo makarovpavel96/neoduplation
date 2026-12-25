@@ -1291,7 +1291,7 @@ const tour = (() => {
   }
   function open() {
     if (!root.hidden || !points.length || startup || picking || draggedColor || editing) return;
-    previousFocus = el('help').contains(document.activeElement) ? el('keys') : document.activeElement;
+    previousFocus = document.activeElement;
     previousTool = tool;
     previousPicture = picturePinned;
     showShortcuts(false);
@@ -1349,7 +1349,6 @@ const tour = (() => {
   el('tour-back').onclick = () => show(step - 1);
   el('tour-skip').onclick = () => close(true);
   el('start-tour').onclick = open;
-  el('replay-tour').onclick = open;
   window.addEventListener('hashchange', () => { if (location.hash === '#tour') open(); });
 
   return {firstVisit, open, close, layout: syncLayout};
