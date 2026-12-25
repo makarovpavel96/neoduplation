@@ -219,7 +219,7 @@ body:not(.unified) #palette:not(.single):is(:hover, .dragging, .tour-open, :has(
 #hex:hover { border-color: var(--muted); }
 #hex:focus { border-color: var(--ink); outline: none; }
 #dropper { width: 36px; height: 44px; display: grid; place-items: center; }
-.shortcuts { left: 40px; bottom: 40px; gap: var(--blrrr-mobile-action-gap); }
+.shortcuts { left: 40px; bottom: 40px; }
 #help { position: absolute; left: 0; bottom: 60px; width: 310px; padding: 24px; display: grid; gap: 16px; }
 #help div, #help span { display: flex; align-items: center; gap: 12px; }
 #help .icon { color: var(--muted); }
