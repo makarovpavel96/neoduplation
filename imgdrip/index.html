@@ -5,17 +5,18 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>imgdrip — Gradient studio</title>
   <meta name="apple-mobile-web-app-title" content="imgdrip">
-  <link rel="apple-touch-icon" sizes="180x180" href="assets/apple-touch-icon.png">
-  <link rel="manifest" href="manifest.webmanifest">
-  <link id="favicon" rel="icon" type="image/png" sizes="32x32" href="assets/favicon.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="assets/apple-touch-icon.png?v=2">
+  <link rel="manifest" href="manifest.webmanifest?v=2">
+  <link rel="icon" type="image/x-icon" sizes="32x32" href="favicon.ico?v=2">
+  <link id="favicon" rel="icon" type="image/png" sizes="32x32" href="assets/favicon.png?v=2">
   <script>
+    const favicon = document.getElementById('favicon');
+    const defaultIcon = favicon.href;
     const darkTheme = matchMedia('(prefers-color-scheme: dark)');
     function updateFavicon() {
-      document.getElementById('favicon').href = darkTheme.matches
-        ? 'assets/favicon-light.png'
-        : 'assets/favicon.png';
+      favicon.href = darkTheme.matches ? 'assets/favicon-light.png?v=2' : defaultIcon;
     }
-    updateFavicon();
+    if (darkTheme.matches) updateFavicon();
     darkTheme.addEventListener('change', updateFavicon);
   </script>
   <link rel="stylesheet" href="style.css?v=shortcuts2">
