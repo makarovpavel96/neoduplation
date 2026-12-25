@@ -475,12 +475,17 @@ document.addEventListener('keydown', event => {
   if (!event.repeat && (event.key === ' ' || event.key === 'Enter')) sizeButtonPress(event);
 }, true);
 
+// Native click covers mouse, touch and keyboard, including dynamically inserted buttons.
+const buttonSounds = new Map([['poke', clickSound], ['Paid', saveSound], ['swoop', aspectSound]]);
 // Start feedback during click capture, before opening dialogs or changing the canvas.
 document.addEventListener('click', event => {
-  const button = event.target.closest('#upload, #peek, #markers, #current, #dropper, .menu-host .selector, .reset, [data-tool]');
-  if (!button || button.disabled) return;
+  const button = event.target.closest('button:enabled');
+  if (!button || button.closest('[inert], [aria-disabled="true"]')) return;
   if (button === peek && !isPictureTap()) return;
-  void playSound(clickSound);
+  const sound = button.dataset.sound ?? 'poke';
+  // Manual controls decide after a gesture or a committed value change.
+  if (sound === 'none' || sound === 'manual') return;
+  void playSound(buttonSounds.get(sound) ?? clickSound);
 }, true);
 
 for (const slider of document.querySelectorAll('.slider input, #hue')) {
@@ -641,6 +646,7 @@ function trackSwatch(event, button, point, active) {
 function swatch(point, active, index) {
   const button = document.createElement('button');
   button.className = 'swatch';
+  button.dataset.sound = 'manual';
   button.style.backgroundColor = point.color;
   button.setAttribute('aria-label', 'Available color ' + point.color);
   button.onpointerdown = event => {
@@ -679,6 +685,7 @@ function endDrag() {
 function marker(point, index) {
   const button = document.createElement('button');
   button.className = 'pin';
+  button.dataset.sound = 'manual';
   let press;
   button.onclick = event => {
     if (!event.detail || !press?.moved) activateColor(index);
@@ -874,7 +881,6 @@ el('save').onclick = async () => {
   const ticket = version;
   saving = true;
   setStatus('Saving…');
-  void playSound(saveSound);
   const button = el('save');
   const type = el('format').value.toLowerCase();
   const [w, h] = dimensions();
